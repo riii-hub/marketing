@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>マーケティング分析・需要予測レポート</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --primary: #1e3a8a;
+      --accent: #2563eb;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 24px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      background: var(--primary); color: #fff; padding: 20px 24px; border-radius: 12px; margin-bottom: 20px;
+    }
+    header h1 { margin: 0; font-size: 1.4rem; }
+    header p { margin: 4px 0 0; font-size: 0.85rem; opacity: 0.85; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+    .btn {
+      background: #fff; color: var(--primary); border: none; padding: 8px 14px;
+      border-radius: 6px; font-weight: 600; cursor: pointer; text-decoration: none; font-size: 0.85rem;
+    }
+    .btn:hover { background: #e2e8f0; }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-accent:hover { background: #1d4ed8; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 18px 20px; margin-bottom: 20px; box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    }
+    .card h2 { margin-top: 0; font-size: 1.1rem; color: var(--primary); border-bottom: 2px solid var(--border); padding-bottom: 8px; }
+    .upload-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; align-items: end; }
+    label { display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; color: var(--muted); }
+    input[type="file"], input[type="number"] {
+      width: 100%; padding: 7px; border: 1px solid var(--border); border-radius: 6px; box-sizing: border-box;
+    }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .kpi-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px;
+      border-left: 4px solid var(--accent);
+    }
+    .kpi-title { font-size: 0.8rem; color: var(--muted); }
+    .kpi-value { font-size: 1.45rem; font-weight: 700; margin-top: 6px; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 800px) { .two-col { grid-template-columns: 1fr; } }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: #f1f5f9; font-weight: 600; }
+    .num { text-align: right; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+    .pos { background: #dcfce7; color: #166534; }
+    .neg { background: #fee2e2; color: #991b1b; }
+    .neu { background: #f1f5f9; color: #475569; }
+    .kw-tag {
+      display: inline-block; background: #eff6ff; color: var(--primary); border: 1px solid #bfdbfe;
+      padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; margin: 3px;
+    }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff; padding: 0; }
+      .card { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>マーケティング分析・需要予測レポート</h1>
+      <p>対象期間: {{ report.kpi.summary.period_start }} 〜 {{ report.kpi.summary.period_end }} ｜ 生成: {{ report.generated_at }}</p>
+    </div>
+    <div class="actions no-print">
+      <a class="btn" href="/download/markdown">Markdown (.md)</a>
+      <a class="btn" href="/download/excel">Excel (.xlsx)</a>
+      <button class="btn" onclick="window.print()">PDF保存 / 印刷</button>
+    </div>
+  </header>
+
+  <div class="card no-print">
+    <h2>データ入力（CSVアップロード / 未選択時はサンプルデータで実行）</h2>
+    <form action="/analyze" method="post" enctype="multipart/form-data" class="upload-grid">
+      <div>
+        <label>売上・アクセスCSV (date, product, channel, sales, orders, sessions, conversions)</label>
+        <input type="file" name="sales_file" accept=".csv" />
+      </div>
+      <div>
+        <label>口コミ・SNS CSV (date, source, product, text)</label>
+        <input type="file" name="reviews_file" accept=".csv" />
+      </div>
+      <div>
+        <label>需要予測日数 (日)</label>
+        <input type="number" name="forecast_days" value="{{ report.forecast.forecast_days }}" min="1" max="60" />
+      </div>
+      <div>
+        <button type="submit" class="btn btn-accent" style="width: 100%; padding: 9px;">分析・需要予測を実行</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>1. エグゼクティブサマリー（インサイト統合）</h2>
+    <ul>
+      {% for item in report.insights %}
+      <li style="margin-bottom: 6px;">{{ item }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi-box">
+      <div class="kpi-title">総売上実績</div>
+      <div class="kpi-value">¥{{ "{:,}".format(report.kpi.summary.total_sales) }}</div>
+    </div>
+    <div class="kpi-box">
+      <div class="kpi-title">総セッション数</div>
+      <div class="kpi-value">{{ "{:,}".format(report.kpi.summary.total_sessions) }}</div>
+    </div>
+    <div class="kpi-box">
+      <div class="kpi-title">平均CVR</div>
+      <div class="kpi-value">{{ report.kpi.summary.cvr }}%</div>
+    </div>
+    <div class="kpi-box">
+      <div class="kpi-title">今後{{ report.forecast.forecast_days }}日間の予測売上</div>
+      <div class="kpi-value">¥{{ "{:,}".format(report.forecast.total_predicted_sales) }}</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. 売上推移と需要予測チャート（MAPE: {{ report.forecast.mape }}%）</h2>
+    <canvas id="salesChart" height="95"></canvas>
+  </div>
+
+  <div class="two-col">
+    <div class="card">
+      <h2>3. 商品別売上・アクセス集計</h2>
+      <table>
+        <thead>
+          <tr><th>商品名</th><th class="num">売上</th><th class="num">セッション</th><th class="num">CVR</th></tr>
+        </thead>
+        <tbody>
+          {% for p in report.kpi.by_product %}
+          <tr>
+            <td>{{ p.product }}</td>
+            <td class="num">¥{{ "{:,}".format(p.sales|int) }}</td>
+            <td class="num">{{ "{:,}".format(p.sessions|int) }}</td>
+            <td class="num">{{ p.cvr }}%</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>4. 口コミ・SNS感情分析 & 注目ワード</h2>
+      <p>
+        <span class="badge pos">ポジティブ: {{ report.sentiment.positive_count }}件 ({{ report.sentiment.positive_ratio }}%)</span>
+        <span class="badge neu">ニュートラル: {{ report.sentiment.neutral_count }}件</span>
+        <span class="badge neg">ネガティブ: {{ report.sentiment.negative_count }}件 ({{ report.sentiment.negative_ratio }}%)</span>
+      </p>
+      <div style="margin-bottom: 12px;">
+        {% for kw in report.sentiment.top_keywords %}
+        <span class="kw-tag"># {{ kw.word }} ({{ kw.count }})</span>
+        {% endfor %}
+      </div>
+      <table>
+        <thead><tr><th>判定</th><th>媒体</th><th>内容</th></tr></thead>
+        <tbody>
+          {% for r in report.sentiment.records[:5] %}
+          <tr>
+            <td>
+              {% if r.sentiment == 'ポジティブ' %}<span class="badge pos">ポジ</span>
+              {% elif r.sentiment == 'ネガティブ' %}<span class="badge neg">ネガ</span>
+              {% else %}<span class="badge neu">中立</span>{% endif %}
+            </td>
+            <td>{{ r.source }}</td>
+            <td>{{ r.text }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>5. 需要予測詳細テーブル</h2>
+    <table>
+      <thead>
+        <tr><th>予測日付</th><th class="num">予測売上</th><th class="num">予測下限 (80%区間)</th><th class="num">予測上限 (80%区間)</th></tr>
+      </thead>
+      <tbody>
+        {% for pred in report.forecast.predictions %}
+        <tr>
+          <td>{{ pred.date_str }}</td>
+          <td class="num"><strong>¥{{ "{:,}".format(pred.predicted_sales) }}</strong></td>
+          <td class="num">¥{{ "{:,}".format(pred.lower_bound) }}</td>
+          <td class="num">¥{{ "{:,}".format(pred.upper_bound) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  const hist = {{ report.forecast.history | tojson }};
+  const preds = {{ report.forecast.predictions | tojson }};
+
+  const labels = [...hist.map(h => h.date_str), ...preds.map(p => p.date_str)];
+  const actualData = [...hist.map(h => h.actual_sales), ...preds.map(() => null)];
+  const forecastData = [
+    ...hist.map((h, idx) => idx === hist.length - 1 ? h.actual_sales : null),
+    ...preds.map(p => p.predicted_sales)
+  ];
+
+  new Chart(document.getElementById('salesChart'), {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [
+        {
+          label: '実績売上 (円)',
+          data: actualData,
+          borderColor: '#1e3a8a',
+          backgroundColor: 'rgba(30, 58, 138, 0.1)',
+          tension: 0.25,
+          fill: true
+        },
+        {
+          label: '需要予測売上 (円)',
+          data: forecastData,
+          borderColor: '#ea580c',
+          borderDash: [6, 4],
+          backgroundColor: 'rgba(234, 88, 12, 0.1)',
+          tension: 0.25,
+          fill: false
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      scales: { y: { beginAtZero: true } }
+    }
+  });
+</script>
+</body>
+</html>
